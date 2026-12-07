@@ -322,6 +322,13 @@ flush-consolidation-threshold = 256
 # output buffer, so the compressor's grow-loop almost never has to retry.
 compress-bound-headroom = 16
 
+# Megabytes of memory for keeping the compressed form of large packets (2 KB and up) that are
+# sent byte for byte the same to more than one player, such as chunks, the command tree and
+# registry data, so the same bytes are not compressed again for every player. A stored copy is
+# only written after an exact comparison of the packet contents. Only packets sent to players
+# are stored. 0 turns it off. Takes effect for new connections.
+compressed-frame-reuse-megabytes = 96
+
 # Collect per-packet compression statistics for /velocity compression. Cheap but not free;
 # disable it to make the encode hot path fully zero-overhead.
 compression-stats-enabled = true

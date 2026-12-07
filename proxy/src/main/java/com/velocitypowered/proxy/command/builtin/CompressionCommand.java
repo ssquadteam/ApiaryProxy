@@ -38,6 +38,7 @@ import com.velocitypowered.proxy.bandwidth.BandwidthStats.PacketRow;
 import com.velocitypowered.proxy.bandwidth.BandwidthStats.PlayerReport;
 import com.velocitypowered.proxy.bandwidth.BandwidthStats.PlayerRow;
 import com.velocitypowered.proxy.bandwidth.BandwidthStats.TrafficDirection;
+import com.velocitypowered.proxy.compression.CompressedFrames;
 import com.velocitypowered.proxy.compression.CompressionStats;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
@@ -423,6 +424,11 @@ public final class CompressionCommand {
               percentSaved(snapshot.totalRawBytes(), snapshot.totalEncodedBytes())
           )
       ));
+      final long reused = CompressedFrames.reused();
+      final long large = reused + CompressedFrames.compressed();
+      sendStatLine(source, Component.text("Large packets reused: " + reused + " of " + large
+          + " (" + (large == 0 ? 0 : reused * 100 / large) + "%), store holds "
+          + humanBytes(CompressedFrames.held()), VALUE));
       return Command.SINGLE_SUCCESS;
     }
   }

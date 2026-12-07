@@ -919,7 +919,9 @@ public class MinecraftConnection extends ChannelInboundHandlerAdapter {
 
         encoder = new MinecraftCompressorAndLengthEncoder(threshold, compressor,
             server.getConfiguration().getCompressBoundHeadroom(),
-            server.getConfiguration().isCompressionStatsEnabled());
+            server.getConfiguration().isCompressionStatsEnabled(),
+            minecraftDecoder.getDirection() == ProtocolUtils.Direction.SERVERBOUND
+                ? server.getConfiguration().getCompressedFrameReuseBytes() : 0L);
         decoder = new MinecraftCompressDecoder(threshold, compressor, minecraftDecoder.getDirection());
 
         channel.pipeline().remove(FRAME_ENCODER);

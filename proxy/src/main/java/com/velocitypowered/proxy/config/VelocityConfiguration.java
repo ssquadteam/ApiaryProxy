@@ -481,6 +481,12 @@ public final class VelocityConfiguration implements ProxyConfig {
       valid = false;
     }
 
+    if (advanced.compressedFrameReuseMegabytes < 0 || advanced.compressedFrameReuseMegabytes > 1024) {
+      LOGGER.error("compressed-frame-reuse-megabytes must be between 0 and 1024, got {}",
+          advanced.compressedFrameReuseMegabytes);
+      valid = false;
+    }
+
     if (advanced.loginRatelimit < 0) {
       LOGGER.error("Invalid login ratelimit {}ms", advanced.loginRatelimit);
       valid = false;
@@ -659,6 +665,10 @@ public final class VelocityConfiguration implements ProxyConfig {
 
   public int getCompressBoundHeadroom() {
     return advanced.getCompressBoundHeadroom();
+  }
+
+  public long getCompressedFrameReuseBytes() {
+    return (long) advanced.getCompressedFrameReuseMegabytes() << 20;
   }
 
   public boolean isCompressionStatsEnabled() {
@@ -2318,6 +2328,8 @@ public final class VelocityConfiguration implements ProxyConfig {
     @Expose
     private int compressBoundHeadroom = 16;
     @Expose
+    private int compressedFrameReuseMegabytes = 96;
+    @Expose
     private boolean compressionStatsEnabled = true;
     @Expose
     private boolean packetBandwidthStatsEnabled = true;
@@ -2427,6 +2439,8 @@ public final class VelocityConfiguration implements ProxyConfig {
         this.flushConsolidationEnabled = config.getOrElse("flush-consolidation-enabled", true);
         this.flushConsolidationThreshold = config.getIntOrElse("flush-consolidation-threshold", 256);
         this.compressBoundHeadroom = config.getIntOrElse("compress-bound-headroom", 16);
+        this.compressedFrameReuseMegabytes =
+            config.getIntOrElse("compressed-frame-reuse-megabytes", 96);
         this.compressionStatsEnabled = config.getOrElse("compression-stats-enabled", true);
         this.packetBandwidthStatsEnabled = config.getOrElse("packet-bandwidth-stats-enabled", true);
         this.loginRatelimit = config.getIntOrElse("login-ratelimit", 3000);
@@ -2483,6 +2497,10 @@ public final class VelocityConfiguration implements ProxyConfig {
 
     public int getCompressBoundHeadroom() {
       return compressBoundHeadroom;
+    }
+
+    public int getCompressedFrameReuseMegabytes() {
+      return compressedFrameReuseMegabytes;
     }
 
     public boolean isCompressionStatsEnabled() {
@@ -2609,6 +2627,7 @@ public final class VelocityConfiguration implements ProxyConfig {
           .add("flushConsolidationEnabled", flushConsolidationEnabled)
           .add("flushConsolidationThreshold", flushConsolidationThreshold)
           .add("compressBoundHeadroom", compressBoundHeadroom)
+          .add("compressedFrameReuseMegabytes", compressedFrameReuseMegabytes)
           .add("compressionStatsEnabled", compressionStatsEnabled)
           .add("packetBandwidthStatsEnabled", packetBandwidthStatsEnabled)
           .add("loginRatelimit", loginRatelimit)

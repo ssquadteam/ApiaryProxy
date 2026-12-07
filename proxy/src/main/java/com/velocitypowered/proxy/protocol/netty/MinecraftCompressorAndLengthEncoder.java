@@ -22,6 +22,7 @@ import static com.velocitypowered.proxy.protocol.netty.MinecraftVarintLengthEnco
 import com.velocitypowered.natives.compression.VelocityCompressor;
 import com.velocitypowered.natives.util.MoreByteBufUtils;
 import com.velocitypowered.proxy.bandwidth.BandwidthContext;
+import com.velocitypowered.proxy.compression.CompressedFrames;
 import com.velocitypowered.proxy.compression.CompressionStats;
 import com.velocitypowered.proxy.protocol.ProtocolUtils;
 import io.netty.buffer.ByteBuf;
@@ -52,6 +53,7 @@ public class MinecraftCompressorAndLengthEncoder extends MessageToByteEncoder<By
   private final VelocityCompressor compressor;
   private final int compressBoundHeadroom;
   private final boolean statsEnabled;
+  private final long frameReuseBytes;
 
   /**
    * Creates a compressor encoder with default optimization settings.
@@ -73,10 +75,26 @@ public class MinecraftCompressorAndLengthEncoder extends MessageToByteEncoder<By
    */
   public MinecraftCompressorAndLengthEncoder(int threshold, VelocityCompressor compressor,
       int compressBoundHeadroom, boolean statsEnabled) {
+    this(threshold, compressor, compressBoundHeadroom, statsEnabled, 0L);
+  }
+
+  /**
+   * Creates a compressor encoder that can reuse the compressed form of repeated large packets.
+   *
+   * @param threshold the compression threshold
+   * @param compressor the compressor instance
+   * @param compressBoundHeadroom headroom added when pre-allocating the output buffer
+   * @param statsEnabled whether to collect per-packet compression statistics
+   * @param frameReuseBytes the most bytes the shared store of compressed packets may hold, or
+   *     zero to compress every packet
+   */
+  public MinecraftCompressorAndLengthEncoder(int threshold, VelocityCompressor compressor,
+      int compressBoundHeadroom, boolean statsEnabled, long frameReuseBytes) {
     this.threshold = threshold;
     this.compressor = compressor;
     this.compressBoundHeadroom = compressBoundHeadroom;
     this.statsEnabled = statsEnabled;
+    this.frameReuseBytes = frameReuseBytes;
   }
 
   @Override
@@ -118,7 +136,11 @@ public class MinecraftCompressorAndLengthEncoder extends MessageToByteEncoder<By
 
     int startCompressed = out.writerIndex();
     try {
-      compressor.deflate(compatibleIn, out);
+      if (frameReuseBytes > 0 && uncompressed >= CompressedFrames.MIN_BYTES) {
+        deflateOrReuse(compatibleIn, out);
+      } else {
+        compressor.deflate(compatibleIn, out);
+      }
     } finally {
       compatibleIn.release();
     }
@@ -129,6 +151,23 @@ public class MinecraftCompressorAndLengthEncoder extends MessageToByteEncoder<By
 
     int packetLength = out.readableBytes() - 3;
     out.setMedium(0, ProtocolUtils.encode21BitVarInt(packetLength)); // Rewrite packet length
+  }
+
+  private void deflateOrReuse(ByteBuf plain, ByteBuf out) throws DataFormatException {
+    int from = plain.readerIndex();
+    int length = plain.readableBytes();
+    long key = CompressedFrames.key(plain, from, length);
+    byte[] reused = CompressedFrames.find(key, plain, from, length);
+    if (reused != null) {
+      out.writeBytes(reused);
+      return;
+    }
+    int packedFrom = out.writerIndex();
+    compressor.deflate(plain, out);
+    if (CompressedFrames.wanted(key)) {
+      CompressedFrames.keep(key, plain, from, length, out, packedFrom,
+          out.writerIndex() - packedFrom, frameReuseBytes);
+    }
   }
 
   @Override
