@@ -48,10 +48,13 @@ public final class OptionalProxyProtocolDecoder extends ByteToMessageDecoder {
 
   private final List<Cidr> trusted;
   private final boolean required;
+  private final List<String> bypassHandlers;
 
-  public OptionalProxyProtocolDecoder(final List<Cidr> trusted, final boolean required) {
+  public OptionalProxyProtocolDecoder(final List<Cidr> trusted, final boolean required,
+      final List<String> bypassHandlers) {
     this.trusted = trusted;
     this.required = required;
+    this.bypassHandlers = bypassHandlers;
   }
 
   private void pass(final ChannelHandlerContext ctx, final ByteBuf in) {
@@ -89,6 +92,11 @@ public final class OptionalProxyProtocolDecoder extends ByteToMessageDecoder {
       return;
     }
     ctx.channel().attr(PROXIED).set(true);
+    for (final String name : bypassHandlers) {
+      if (ctx.pipeline().get(name) != null) {
+        ctx.pipeline().remove(name);
+      }
+    }
     ctx.pipeline().replace(this, "haproxy-decoder", new HAProxyMessageDecoder());
   }
 

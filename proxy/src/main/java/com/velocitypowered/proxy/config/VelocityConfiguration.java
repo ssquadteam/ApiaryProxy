@@ -877,6 +877,10 @@ public final class VelocityConfiguration implements ProxyConfig {
     return advanced.getProxyProtocolOnlyPorts();
   }
 
+  public List<String> getProxyProtocolBypassHandlers() {
+    return advanced.getProxyProtocolBypassHandlers();
+  }
+
   public void setProxyProtocol(boolean proxyProtocol) {
     advanced.setProxyProtocol(proxyProtocol);
   }
@@ -2361,6 +2365,7 @@ public final class VelocityConfiguration implements ProxyConfig {
     private List<OptionalProxyProtocolDecoder.Cidr> proxyProtocolTrustedSources = List.of();
     private @Nullable String proxyProtocolSessionServer = null;
     private List<Integer> proxyProtocolOnlyPorts = List.of();
+    private List<String> proxyProtocolBypassHandlers = List.of();
     @Expose
     private boolean tcpFastOpen = false;
     @Expose
@@ -2474,6 +2479,7 @@ public final class VelocityConfiguration implements ProxyConfig {
         this.proxyProtocolSessionServer = sessionServer.isBlank() ? null : sessionServer;
         this.proxyProtocolOnlyPorts = config.<List<Number>>getOrElse("haproxy-only-ports", List.of())
             .stream().map(Number::intValue).toList();
+        this.proxyProtocolBypassHandlers = List.copyOf(config.<List<String>>getOrElse("haproxy-bypass-handlers", List.of()));
         this.tcpFastOpen = config.getOrElse("tcp-fast-open", false);
         this.bungeePluginMessageChannel = config.getOrElse("bungee-plugin-message-channel", true);
         this.showPingRequests = config.getOrElse("show-ping-requests", false);
@@ -2563,6 +2569,10 @@ public final class VelocityConfiguration implements ProxyConfig {
 
     public List<Integer> getProxyProtocolOnlyPorts() {
       return proxyProtocolOnlyPorts;
+    }
+
+    public List<String> getProxyProtocolBypassHandlers() {
+      return proxyProtocolBypassHandlers;
     }
 
     public void setProxyProtocol(boolean proxyProtocol) {

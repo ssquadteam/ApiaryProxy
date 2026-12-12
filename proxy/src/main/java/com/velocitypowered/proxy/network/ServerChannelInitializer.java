@@ -112,7 +112,8 @@ public class ServerChannelInitializer extends ChannelInitializer<Channel> {
       ch.pipeline().addFirst(new HAProxyMessageDecoder());
     } else if (proxyOnly || !this.server.getConfiguration().getProxyProtocolTrustedSources().isEmpty()) {
       ch.pipeline().addFirst("optional-haproxy", new OptionalProxyProtocolDecoder(
-          this.server.getConfiguration().getProxyProtocolTrustedSources(), proxyOnly));
+          this.server.getConfiguration().getProxyProtocolTrustedSources(), proxyOnly,
+          this.server.getConfiguration().getProxyProtocolBypassHandlers()));
     }
   }
 }
