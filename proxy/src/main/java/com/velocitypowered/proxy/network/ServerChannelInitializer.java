@@ -106,11 +106,13 @@ public class ServerChannelInitializer extends ChannelInitializer<Channel> {
           new SimpleBytesPerSecondLimiter(configuredPacketsPerSecond, configuredBytes, configuredInterval)
       );
     }
+    final boolean proxyOnly = ch.localAddress() instanceof java.net.InetSocketAddress local
+        && this.server.getConfiguration().getProxyProtocolOnlyPorts().contains(local.getPort());
     if (this.server.getConfiguration().isProxyProtocol()) {
       ch.pipeline().addFirst(new HAProxyMessageDecoder());
-    } else if (!this.server.getConfiguration().getProxyProtocolTrustedSources().isEmpty()) {
+    } else if (proxyOnly || !this.server.getConfiguration().getProxyProtocolTrustedSources().isEmpty()) {
       ch.pipeline().addFirst("optional-haproxy", new OptionalProxyProtocolDecoder(
-          this.server.getConfiguration().getProxyProtocolTrustedSources()));
+          this.server.getConfiguration().getProxyProtocolTrustedSources(), proxyOnly));
     }
   }
 }

@@ -463,6 +463,9 @@ public class VelocityServer implements ProxyServer, ForwardingAudience {
     } else {
       this.cm.bind(configuration.getBind());
     }
+    for (final int onlyPort : configuration.getProxyProtocolOnlyPorts()) {
+      this.cm.bind(new InetSocketAddress(configuration.getBind().getHostString(), onlyPort));
+    }
 
     final Boolean haproxy = this.options.isHaproxy();
     if (haproxy != null) {

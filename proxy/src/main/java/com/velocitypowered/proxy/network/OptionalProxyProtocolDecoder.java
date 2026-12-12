@@ -47,15 +47,26 @@ public final class OptionalProxyProtocolDecoder extends ByteToMessageDecoder {
   private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
 
   private final List<Cidr> trusted;
+  private final boolean required;
 
-  public OptionalProxyProtocolDecoder(final List<Cidr> trusted) {
+  public OptionalProxyProtocolDecoder(final List<Cidr> trusted, final boolean required) {
     this.trusted = trusted;
+    this.required = required;
+  }
+
+  private void pass(final ChannelHandlerContext ctx, final ByteBuf in) {
+    if (required) {
+      in.skipBytes(in.readableBytes());
+      ctx.close();
+    } else {
+      ctx.pipeline().remove(this);
+    }
   }
 
   @Override
   protected void decode(final ChannelHandlerContext ctx, final ByteBuf in, final List<Object> out) {
     if (!prefixOf(in, V1) && !prefixOf(in, V2)) {
-      ctx.pipeline().remove(this);
+      pass(ctx, in);
       return;
     }
     final ProtocolDetectionState state = HAProxyMessageDecoder.detectProtocol(in).state();
@@ -63,7 +74,7 @@ public final class OptionalProxyProtocolDecoder extends ByteToMessageDecoder {
       return;
     }
     if (state == ProtocolDetectionState.INVALID) {
-      ctx.pipeline().remove(this);
+      pass(ctx, in);
       return;
     }
     final SocketAddress source = ctx.channel().remoteAddress();
