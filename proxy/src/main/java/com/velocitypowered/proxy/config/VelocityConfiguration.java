@@ -41,6 +41,7 @@ import com.velocitypowered.proxy.config.migration.PacketLimiterMigration;
 import com.velocitypowered.proxy.config.migration.PingPassthroughMigration;
 import com.velocitypowered.proxy.config.migration.ReadTimeoutMigration;
 import com.velocitypowered.proxy.config.migration.TransferIntegrationMigration;
+import com.velocitypowered.proxy.network.OptionalProxyProtocolDecoder;
 import com.velocitypowered.proxy.util.AddressUtil;
 import java.io.IOException;
 import java.io.InputStream;
@@ -862,6 +863,14 @@ public final class VelocityConfiguration implements ProxyConfig {
 
   public boolean isProxyProtocol() {
     return advanced.isProxyProtocol();
+  }
+
+  public List<OptionalProxyProtocolDecoder.Cidr> getProxyProtocolTrustedSources() {
+    return advanced.getProxyProtocolTrustedSources();
+  }
+
+  public @Nullable String getProxyProtocolSessionServer() {
+    return advanced.getProxyProtocolSessionServer();
   }
 
   public void setProxyProtocol(boolean proxyProtocol) {
@@ -2345,6 +2354,8 @@ public final class VelocityConfiguration implements ProxyConfig {
 
     @Expose
     private boolean proxyProtocol = false;
+    private List<OptionalProxyProtocolDecoder.Cidr> proxyProtocolTrustedSources = List.of();
+    private @Nullable String proxyProtocolSessionServer = null;
     @Expose
     private boolean tcpFastOpen = false;
     @Expose
@@ -2452,6 +2463,10 @@ public final class VelocityConfiguration implements ProxyConfig {
         } else {
           this.proxyProtocol = config.getOrElse("proxy-protocol", false);
         }
+        this.proxyProtocolTrustedSources = config.<List<String>>getOrElse("haproxy-trusted-sources", List.of())
+            .stream().map(OptionalProxyProtocolDecoder.Cidr::parse).toList();
+        final String sessionServer = config.getOrElse("haproxy-session-server", "");
+        this.proxyProtocolSessionServer = sessionServer.isBlank() ? null : sessionServer;
         this.tcpFastOpen = config.getOrElse("tcp-fast-open", false);
         this.bungeePluginMessageChannel = config.getOrElse("bungee-plugin-message-channel", true);
         this.showPingRequests = config.getOrElse("show-ping-requests", false);
@@ -2529,6 +2544,14 @@ public final class VelocityConfiguration implements ProxyConfig {
 
     public boolean isProxyProtocol() {
       return proxyProtocol;
+    }
+
+    public List<OptionalProxyProtocolDecoder.Cidr> getProxyProtocolTrustedSources() {
+      return proxyProtocolTrustedSources;
+    }
+
+    public @Nullable String getProxyProtocolSessionServer() {
+      return proxyProtocolSessionServer;
     }
 
     public void setProxyProtocol(boolean proxyProtocol) {

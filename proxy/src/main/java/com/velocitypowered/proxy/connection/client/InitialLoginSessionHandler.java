@@ -39,6 +39,7 @@ import com.velocitypowered.proxy.connection.MinecraftSessionHandler;
 import com.velocitypowered.proxy.connection.player.resourcepack.ResourcePackTransfer;
 import com.velocitypowered.proxy.connection.util.FallbackServers;
 import com.velocitypowered.proxy.crypto.IdentifiedKeyImpl;
+import com.velocitypowered.proxy.network.OptionalProxyProtocolDecoder;
 import com.velocitypowered.proxy.protocol.StateRegistry;
 import com.velocitypowered.proxy.protocol.netty.MinecraftDecoder;
 import com.velocitypowered.proxy.protocol.packet.ClientboundCookieRequestPacket;
@@ -109,6 +110,9 @@ public class InitialLoginSessionHandler implements MinecraftSessionHandler {
   private String resolveHasJoinedUrl() {
     return FallbackServers.getForcedHostEntry(server.getConfiguration(), inbound)
         .map(VelocityConfiguration.ForcedHostEntry::getSessionServer)
+        .or(() -> Boolean.TRUE.equals(mcConnection.getChannel().attr(OptionalProxyProtocolDecoder.PROXIED).get())
+            ? Optional.ofNullable(server.getConfiguration().getProxyProtocolSessionServer())
+            : Optional.empty())
         .map(baseUrl -> baseUrl.concat(MOJANG_HASJOINED_GET_PARAMS))
         .orElse(MOJANG_HASJOINED_URL);
   }
