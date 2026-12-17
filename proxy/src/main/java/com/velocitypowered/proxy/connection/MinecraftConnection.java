@@ -41,6 +41,7 @@ import com.velocitypowered.proxy.connection.client.HandshakeSessionHandler;
 import com.velocitypowered.proxy.connection.client.InitialInboundConnection;
 import com.velocitypowered.proxy.connection.client.InitialLoginSessionHandler;
 import com.velocitypowered.proxy.connection.client.StatusSessionHandler;
+import com.velocitypowered.proxy.crypto.SessionKeyExchange;
 import com.velocitypowered.proxy.network.Connections;
 import com.velocitypowered.proxy.network.limiter.SimpleBytesPerSecondLimiter;
 import com.velocitypowered.proxy.network.netty.VelocityReadTimeoutHandler;
@@ -954,8 +955,33 @@ public class MinecraftConnection extends ChannelInboundHandlerAdapter {
     SecretKey key = new SecretKeySpec(secret, "AES");
 
     VelocityCipherFactory factory = Natives.cipher.get();
-    VelocityCipher decryptionCipher = factory.forDecryption(key);
-    VelocityCipher encryptionCipher = factory.forEncryption(key);
+    // Minecraft 26.3 and older use the key as the IV, which is insecure but required.
+    VelocityCipher decryptionCipher = factory.forDecryptionInsecure(key);
+    VelocityCipher encryptionCipher = factory.forEncryptionInsecure(key);
+    channel.pipeline()
+        .addBefore(FRAME_DECODER, CIPHER_DECODER, new MinecraftCipherDecoder(decryptionCipher));
+    channel.pipeline()
+        .addBefore(FRAME_ENCODER, CIPHER_ENCODER, new MinecraftCipherEncoder(encryptionCipher));
+
+    channel.pipeline().fireUserEventTriggered(VelocityConnectionEvent.ENCRYPTION_ENABLED);
+  }
+
+  /**
+   * Enables 26.4+ encryption on the connection: a separate key and IV for each direction.
+   *
+   * @param keys the session keys from the key exchange
+   * @throws GeneralSecurityException if encryption can't be enabled
+   */
+  public void enableEncryption(SessionKeyExchange.SessionKeys keys)
+      throws GeneralSecurityException {
+    ensureOpen();
+    ensureInEventLoop();
+
+    VelocityCipherFactory factory = Natives.cipher.get();
+    VelocityCipher decryptionCipher =
+        factory.forDecryption(keys.clientToServer(), keys.clientToServerIv());
+    VelocityCipher encryptionCipher =
+        factory.forEncryption(keys.serverToClient(), keys.serverToClientIv());
     channel.pipeline()
         .addBefore(FRAME_DECODER, CIPHER_DECODER, new MinecraftCipherDecoder(decryptionCipher));
     channel.pipeline()

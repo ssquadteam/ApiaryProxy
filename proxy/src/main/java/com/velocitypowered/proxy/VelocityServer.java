@@ -43,6 +43,7 @@ import com.velocityctd.proxy.command.builtin.TransferCommand;
 import com.velocityctd.proxy.queue.RedisVelocityQueueManager;
 import com.velocityctd.proxy.queue.VelocityQueueManager;
 import com.velocityctd.proxy.redis.VelocityRedis;
+import com.velocityctd.proxy.redis.depot.player.PlayerEntry;
 import com.velocitypowered.api.command.BrigadierCommand;
 import com.velocitypowered.api.command.CommandMeta;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
@@ -103,6 +104,7 @@ import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.EventLoopGroup;
+import io.papermc.pearl.console.log4j.ConsoleShutdown;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -112,6 +114,8 @@ import java.security.KeyPair;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -495,14 +499,14 @@ public class VelocityServer implements ProxyServer, ForwardingAudience {
       if (!configuration.validate()) {
         LOGGER.error("Your configuration is invalid. Velocity will not start up until the errors "
             + "are resolved.");
-        LogManager.shutdown();
+        ConsoleShutdown.shutdown();
         System.exit(1);
       }
 
       commandManager.setAnnounceProxyCommands(configuration.isAnnounceProxyCommands());
     } catch (Exception e) {
       LOGGER.error("Unable to read/load/save your velocity.toml. The server will shut down.", e);
-      LogManager.shutdown();
+      ConsoleShutdown.shutdown();
       System.exit(1);
     }
   }
@@ -963,6 +967,7 @@ public class VelocityServer implements ProxyServer, ForwardingAudience {
     }
 
     Runnable shutdownProcess = () -> {
+      console.stopping();
       LOGGER.info("Shutting down the proxy...");
 
       // Stop accepting new connections, but keep DNS available to pre-shutdown handlers.
@@ -1060,8 +1065,8 @@ public class VelocityServer implements ProxyServer, ForwardingAudience {
 
       this.playerRegistry.shutdown();
 
-      // Since we manually removed the shutdown hook, we need to handle the shutdown ourselves.
-      LogManager.shutdown();
+      // Log4j's and JLine's own shutdown hooks are disabled; stop logging and restore the terminal.
+      ConsoleShutdown.shutdown();
 
       shutdown = true;
 
@@ -1097,6 +1102,18 @@ public class VelocityServer implements ProxyServer, ForwardingAudience {
     shutdown(true);
   }
 
+  /**
+   * Counts the players on each proxy as of the last player sync.
+   */
+  private Map<String, Long> playersPerProxy() {
+    final Map<String, Long> counts = new HashMap<>();
+    for (PlayerEntry entry : redis.getPlayerService().getSyncedPlayerEntries()) {
+      counts.merge(entry.getProxyId().toLowerCase(Locale.ROOT), 1L, Long::sum);
+    }
+
+    return counts;
+  }
+
   private @Nullable ProxyAddress getProxyAddressToUse() {
     if (!this.getClusterProxyService().isMultiProxy()) {
       return null;
@@ -1117,19 +1134,15 @@ public class VelocityServer implements ProxyServer, ForwardingAudience {
       }
       case MOST_EMPTY -> {
         // Sort to get most empty first
-        addresses.sort((o1, o2) -> {
-          int connectedSize1 = redis.getPlayerService().getPlayerEntriesOnProxy(o1.proxyId()).size();
-          int connectedSize2 = redis.getPlayerService().getPlayerEntriesOnProxy(o2.proxyId()).size();
-          return Long.compare(connectedSize1, connectedSize2);
-        });
+        final Map<String, Long> counts = playersPerProxy();
+        addresses.sort(Comparator.comparingLong(
+            address -> counts.getOrDefault(address.proxyId().toLowerCase(Locale.ROOT), 0L)));
       }
       case LEAST_EMPTY -> {
         // Sort to get least empty first
-        addresses.sort((o1, o2) -> {
-          int connectedSize1 = redis.getPlayerService().getPlayerEntriesOnProxy(o1.proxyId()).size();
-          int connectedSize2 = redis.getPlayerService().getPlayerEntriesOnProxy(o2.proxyId()).size();
-          return Long.compare(connectedSize2, connectedSize1);
-        });
+        final Map<String, Long> counts = playersPerProxy();
+        addresses.sort(Comparator.<ProxyAddress>comparingLong(
+            address -> counts.getOrDefault(address.proxyId().toLowerCase(Locale.ROOT), 0L)).reversed());
       }
       case NONE -> {
         // No next address
